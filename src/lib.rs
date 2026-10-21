@@ -123,6 +123,9 @@ pub enum AccessType {
     /// Read as any other resource in a compute shader
     ComputeShaderReadOther,
 
+    /// Read as an acceleration structure in a compute shader (e.g. a ray query)
+    ComputeShaderReadAccelerationStructure,
+
     /// Read or written as any resource in a compute shader
     ComputeShaderReadWrite,
 
@@ -226,6 +229,36 @@ pub enum AccessType {
 
     // Written as a buffer during acceleration structure building (e.g. a staging buffer)
     AccelerationStructureBufferWrite,
+
+    /// Read as an indirect build-range buffer during acceleration structure building
+    AccelerationStructureBuildIndirectRead,
+
+    /// Read as an input buffer during acceleration structure building
+    AccelerationStructureBuildInputRead,
+
+    /// Read and written as scratch storage during acceleration structure building
+    AccelerationStructureBuildScratchReadWrite,
+
+    /// Read as an input buffer during micromap building
+    MicromapBuildInputRead,
+
+    /// Read and written as scratch storage during micromap building
+    MicromapBuildScratchReadWrite,
+
+    /// Written as a micromap during micromap building
+    MicromapBuildWrite,
+
+    /// Read as a micromap during micromap building
+    MicromapBuildRead,
+
+    /// Read as a micromap during acceleration structure building
+    AccelerationStructureBuildMicromapRead,
+
+    /// Read as a serialization or deserialization buffer during micromap building
+    MicromapBuildBufferRead,
+
+    /// Written as a serialization or deserialization buffer during micromap building
+    MicromapBuildBufferWrite,
 }
 
 /// Defines a handful of layout options for images.
@@ -530,6 +563,63 @@ pub(crate) struct AccessInfo {
     pub(crate) image_layout: vk::ImageLayout,
 }
 
+/// Synchronization2 access information for a resource usage.
+#[derive(Debug, Copy, Clone)]
+pub struct AccessInfo2 {
+    pub stage_mask: vk::PipelineStageFlags2,
+    pub access_mask: vk::AccessFlags2,
+    pub image_layout: vk::ImageLayout,
+}
+
+/// Returns synchronization2 access information for a resource usage.
+pub fn get_access_info2(access_type: AccessType) -> AccessInfo2 {
+    match access_type {
+        AccessType::MicromapBuildInputRead => AccessInfo2 {
+            stage_mask: vk::PipelineStageFlags2::MICROMAP_BUILD_EXT,
+            access_mask: vk::AccessFlags2::SHADER_READ,
+            image_layout: vk::ImageLayout::UNDEFINED,
+        },
+        AccessType::MicromapBuildScratchReadWrite => AccessInfo2 {
+            stage_mask: vk::PipelineStageFlags2::MICROMAP_BUILD_EXT,
+            access_mask: vk::AccessFlags2::MICROMAP_READ_EXT | vk::AccessFlags2::MICROMAP_WRITE_EXT,
+            image_layout: vk::ImageLayout::UNDEFINED,
+        },
+        AccessType::MicromapBuildWrite => AccessInfo2 {
+            stage_mask: vk::PipelineStageFlags2::MICROMAP_BUILD_EXT,
+            access_mask: vk::AccessFlags2::MICROMAP_WRITE_EXT,
+            image_layout: vk::ImageLayout::UNDEFINED,
+        },
+        AccessType::MicromapBuildRead => AccessInfo2 {
+            stage_mask: vk::PipelineStageFlags2::MICROMAP_BUILD_EXT,
+            access_mask: vk::AccessFlags2::MICROMAP_READ_EXT,
+            image_layout: vk::ImageLayout::UNDEFINED,
+        },
+        AccessType::MicromapBuildBufferRead => AccessInfo2 {
+            stage_mask: vk::PipelineStageFlags2::MICROMAP_BUILD_EXT,
+            access_mask: vk::AccessFlags2::TRANSFER_READ,
+            image_layout: vk::ImageLayout::UNDEFINED,
+        },
+        AccessType::MicromapBuildBufferWrite => AccessInfo2 {
+            stage_mask: vk::PipelineStageFlags2::MICROMAP_BUILD_EXT,
+            access_mask: vk::AccessFlags2::TRANSFER_WRITE,
+            image_layout: vk::ImageLayout::UNDEFINED,
+        },
+        AccessType::AccelerationStructureBuildMicromapRead => AccessInfo2 {
+            stage_mask: vk::PipelineStageFlags2::ACCELERATION_STRUCTURE_BUILD_KHR,
+            access_mask: vk::AccessFlags2::MICROMAP_READ_EXT,
+            image_layout: vk::ImageLayout::UNDEFINED,
+        },
+        _ => {
+            let info = get_access_info(access_type);
+            AccessInfo2 {
+                stage_mask: vk::PipelineStageFlags2::from_raw(info.stage_mask.as_raw().into()),
+                access_mask: vk::AccessFlags2::from_raw(info.access_mask.as_raw().into()),
+                image_layout: info.image_layout,
+            }
+        }
+    }
+}
+
 pub(crate) fn get_access_info(access_type: AccessType) -> AccessInfo {
     match access_type {
         AccessType::Nothing => AccessInfo {
@@ -707,6 +797,11 @@ pub(crate) fn get_access_info(access_type: AccessType) -> AccessInfo {
             access_mask: vk::AccessFlags::SHADER_READ,
             image_layout: vk::ImageLayout::GENERAL,
         },
+        AccessType::ComputeShaderReadAccelerationStructure => AccessInfo {
+            stage_mask: vk::PipelineStageFlags::COMPUTE_SHADER,
+            access_mask: vk::AccessFlags::ACCELERATION_STRUCTURE_READ_KHR,
+            image_layout: vk::ImageLayout::UNDEFINED,
+        },
         AccessType::AnyShaderReadUniformBuffer => AccessInfo {
             stage_mask: vk::PipelineStageFlags::ALL_COMMANDS,
             access_mask: vk::AccessFlags::UNIFORM_READ,
@@ -883,6 +978,31 @@ pub(crate) fn get_access_info(access_type: AccessType) -> AccessInfo {
             access_mask: vk::AccessFlags::TRANSFER_WRITE,
             image_layout: vk::ImageLayout::UNDEFINED,
         },
+        AccessType::AccelerationStructureBuildScratchReadWrite => AccessInfo {
+            stage_mask: vk::PipelineStageFlags::ACCELERATION_STRUCTURE_BUILD_KHR,
+            access_mask: vk::AccessFlags::ACCELERATION_STRUCTURE_READ_KHR
+                | vk::AccessFlags::ACCELERATION_STRUCTURE_WRITE_KHR,
+            image_layout: vk::ImageLayout::UNDEFINED,
+        },
+        AccessType::AccelerationStructureBuildIndirectRead => AccessInfo {
+            stage_mask: vk::PipelineStageFlags::ACCELERATION_STRUCTURE_BUILD_KHR,
+            access_mask: vk::AccessFlags::INDIRECT_COMMAND_READ,
+            image_layout: vk::ImageLayout::UNDEFINED,
+        },
+        AccessType::AccelerationStructureBuildInputRead => AccessInfo {
+            stage_mask: vk::PipelineStageFlags::ACCELERATION_STRUCTURE_BUILD_KHR,
+            access_mask: vk::AccessFlags::SHADER_READ,
+            image_layout: vk::ImageLayout::UNDEFINED,
+        },
+        AccessType::MicromapBuildInputRead
+        | AccessType::MicromapBuildScratchReadWrite
+        | AccessType::MicromapBuildWrite
+        | AccessType::MicromapBuildRead
+        | AccessType::AccelerationStructureBuildMicromapRead
+        | AccessType::MicromapBuildBufferRead
+        | AccessType::MicromapBuildBufferWrite => {
+            panic!("micromap accesses require synchronization2")
+        }
     }
 }
 
@@ -909,5 +1029,46 @@ pub(crate) fn is_write_access(access_type: AccessType) -> bool {
             | AccessType::HostWrite
             | AccessType::ColorAttachmentReadWrite
             | AccessType::General
+            | AccessType::AccelerationStructureBuildWrite
+            | AccessType::AccelerationStructureBufferWrite
+            | AccessType::AccelerationStructureBuildScratchReadWrite
+            | AccessType::MicromapBuildScratchReadWrite
+            | AccessType::MicromapBuildWrite
+            | AccessType::MicromapBuildBufferWrite
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn micromap_sync2_accesses_are_precise() {
+        for (access, expected) in [
+            (
+                AccessType::MicromapBuildInputRead,
+                vk::AccessFlags2::SHADER_READ,
+            ),
+            (
+                AccessType::MicromapBuildBufferRead,
+                vk::AccessFlags2::TRANSFER_READ,
+            ),
+            (
+                AccessType::MicromapBuildBufferWrite,
+                vk::AccessFlags2::TRANSFER_WRITE,
+            ),
+            (
+                AccessType::MicromapBuildRead,
+                vk::AccessFlags2::MICROMAP_READ_EXT,
+            ),
+            (
+                AccessType::MicromapBuildWrite,
+                vk::AccessFlags2::MICROMAP_WRITE_EXT,
+            ),
+        ] {
+            let info = get_access_info2(access);
+            assert_eq!(info.stage_mask, vk::PipelineStageFlags2::MICROMAP_BUILD_EXT);
+            assert_eq!(info.access_mask, expected);
+        }
+    }
 }
