@@ -123,6 +123,9 @@ pub enum AccessType {
     /// Read as any other resource in a compute shader
     ComputeShaderReadOther,
 
+    /// Read as an acceleration structure in a compute shader (e.g. a ray query)
+    ComputeShaderReadAccelerationStructure,
+
     /// Read or written as any resource in a compute shader
     ComputeShaderReadWrite,
 
@@ -226,6 +229,15 @@ pub enum AccessType {
 
     // Written as a buffer during acceleration structure building (e.g. a staging buffer)
     AccelerationStructureBufferWrite,
+
+    /// Read as an indirect build-range buffer during acceleration structure building
+    AccelerationStructureBuildIndirectRead,
+
+    /// Read as an input buffer during acceleration structure building
+    AccelerationStructureBuildInputRead,
+
+    /// Read and written as scratch storage during acceleration structure building
+    AccelerationStructureBuildScratchReadWrite,
 }
 
 /// Defines a handful of layout options for images.
@@ -707,6 +719,11 @@ pub(crate) fn get_access_info(access_type: AccessType) -> AccessInfo {
             access_mask: vk::AccessFlags::SHADER_READ,
             image_layout: vk::ImageLayout::GENERAL,
         },
+        AccessType::ComputeShaderReadAccelerationStructure => AccessInfo {
+            stage_mask: vk::PipelineStageFlags::COMPUTE_SHADER,
+            access_mask: vk::AccessFlags::ACCELERATION_STRUCTURE_READ_KHR,
+            image_layout: vk::ImageLayout::UNDEFINED,
+        },
         AccessType::AnyShaderReadUniformBuffer => AccessInfo {
             stage_mask: vk::PipelineStageFlags::ALL_COMMANDS,
             access_mask: vk::AccessFlags::UNIFORM_READ,
@@ -883,6 +900,22 @@ pub(crate) fn get_access_info(access_type: AccessType) -> AccessInfo {
             access_mask: vk::AccessFlags::TRANSFER_WRITE,
             image_layout: vk::ImageLayout::UNDEFINED,
         },
+        AccessType::AccelerationStructureBuildScratchReadWrite => AccessInfo {
+            stage_mask: vk::PipelineStageFlags::ACCELERATION_STRUCTURE_BUILD_KHR,
+            access_mask: vk::AccessFlags::ACCELERATION_STRUCTURE_READ_KHR
+                | vk::AccessFlags::ACCELERATION_STRUCTURE_WRITE_KHR,
+            image_layout: vk::ImageLayout::UNDEFINED,
+        },
+        AccessType::AccelerationStructureBuildIndirectRead => AccessInfo {
+            stage_mask: vk::PipelineStageFlags::ACCELERATION_STRUCTURE_BUILD_KHR,
+            access_mask: vk::AccessFlags::INDIRECT_COMMAND_READ,
+            image_layout: vk::ImageLayout::UNDEFINED,
+        },
+        AccessType::AccelerationStructureBuildInputRead => AccessInfo {
+            stage_mask: vk::PipelineStageFlags::ACCELERATION_STRUCTURE_BUILD_KHR,
+            access_mask: vk::AccessFlags::SHADER_READ,
+            image_layout: vk::ImageLayout::UNDEFINED,
+        },
     }
 }
 
@@ -909,5 +942,8 @@ pub(crate) fn is_write_access(access_type: AccessType) -> bool {
             | AccessType::HostWrite
             | AccessType::ColorAttachmentReadWrite
             | AccessType::General
+            | AccessType::AccelerationStructureBuildWrite
+            | AccessType::AccelerationStructureBufferWrite
+            | AccessType::AccelerationStructureBuildScratchReadWrite
     )
 }
